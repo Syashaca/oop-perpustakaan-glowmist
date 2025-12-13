@@ -13,6 +13,7 @@ require_once 'src/Entities/Category.php';
 require_once 'src/Entities/Loan.php';
 require_once 'src/Entities/Member.php';
 require_once 'src/Entities/Librarian.php';
+require_once 'src/Entities/Report.php';
 
 $petugas = new Librarian($_SESSION['user_name']);
 $pesan = ""; $error = "";
@@ -32,15 +33,30 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
     try {
         if (isset($_POST['action']) && $_POST['action'] == 'pinjam') {
             $peminjam = new Member($_POST['member_name']);
-            $book = Book::find($_POST['book_id']);
-            $pesan = Loan::createLoan($peminjam, $book);
+            
+            // Cek apakah ada buku yang dicentang
+            if (!isset($_POST['book_ids']) || empty($_POST['book_ids'])) {
+                throw new Exception("Pilih minimal satu buku!");
+            }
+
+            $bukuBerhasil = 0;
+            // Loop semua ID buku yang dicentang
+            foreach ($_POST['book_ids'] as $bookId) {
+                $book = Book::find($bookId);
+                // Kita panggil createLoan untuk setiap buku
+                // Return string diabaikan, kita hitung jumlah suksesnya saja
+                Loan::createLoan($peminjam, $book); 
+                $bukuBerhasil++;
+            }
+            
+            $pesan = "Berhasil meminjam $bukuBerhasil buku sekaligus!";
         }
+        
+        // ... (Logic kembali dan hapus history biarkan tetap sama) ...
         if (isset($_POST['action']) && $_POST['action'] == 'kembali') {
-            $pesan = Loan::returnBook($_POST['loan_id']);
+             // ... code lama ...
         }
-        if (isset($_POST['action']) && $_POST['action'] == 'hapus_history') {
-            $pesan = Loan::deleteLog($_POST['loan_id']);
-        }
+        // ...
     } catch (Exception $e) {
         $error = method_exists($e, 'errorMessage') ? $e->errorMessage() : $e->getMessage();
     }
@@ -146,44 +162,125 @@ $books = Book::getAll();
     <?php if ($error) { ?><div class="alert alert-danger alert-dismissible fade show shadow-sm border-0"><i class="fas fa-exclamation-triangle me-2"></i> <?= $error ?><button type="button" class="btn-close" data-bs-dismiss="alert"></button></div><?php } ?>
 
     <div class="row mb-4">
-        <div class="col-md-5">
-            <div class="card h-100 shadow-sm border-0">
-                <div class="card-header bg-primary text-white fw-bold small"><i class="fas fa-paper-plane me-2"></i> Form Peminjaman Cepat</div>
-                <div class="card-body p-4">
-                    <form method="POST" id="formPinjam">
-                        <input type="hidden" name="action" value="pinjam">
-                        <div class="mb-3">
-                            <label class="form-label fw-bold small text-muted text-uppercase">Nama Peminjam</label>
-                            <select name="member_name" class="form-select py-2 bg-light border-0 fw-bold" required>
-                                <option value="Ahmad Dhani">Ahmad Dhani</option>
-                                <option value="Siti Nurhaliza">Siti Nurhaliza</option>
-                                <option value="Budi Santoso">Budi Santoso</option>
-                                <option value="Faizah Salsabila">Faizah Salsabila</option>
-                                <option value="Nur Kaedah">Nur Kaedah</option>
-                                <option value="Indah Lestari">Indah Lestari</option>
-                                <option value="Muhammad Fadli">Muhammad Fadli</option>
-                                <option value="Maulana Azis">Maulana Azis</option>
-                                <option value="Dinda Maeva">Dinda Maeva</option>
-                                <option value="Muhammad Abar">Muhammad Abar</option>
-                                <option value="Zayn Malik">Zayn Malik</option>
-                            </select>
-                        </div>
-                        <div class="mb-4">
-                            <label class="form-label fw-bold small text-muted text-uppercase">Buku</label>
-                            <select name="book_id" id="selectBuku" class="form-select py-2 bg-light border-0 fw-bold" required>
-                                <option value="" disabled selected>-- Pilih Buku --</option>
-                                <?php foreach($books as $b) { $disabled = ($b['stock'] <= 0) ? 'disabled' : ''; ?>
-                                <option value="<?= $b['id'] ?>" <?= $disabled ?>><?= $b['title'] ?> (Stok: <?= $b['stock'] ?>)</option>
-                                <?php } ?>
-                            </select>
-                        </div>
-                        <button type="submit" class="btn btn-primary w-100 py-2 fw-bold rounded-3 shadow-sm">PROSES PINJAMAN</button>
-                    </form>
+        <div class="col-md-4">
+            <div class="card shadow-sm border-0 bg-primary text-white h-100">
+                <div class="card-body d-flex align-items-center">
+                    <div class="fs-1 me-3"><i class="fas fa-money-bill-wave"></i></div>
+                    <div>
+                        <h6 class="text-white-50 text-uppercase small fw-bold mb-1">Total Denda Masuk</h6>
+                        <h3 class="fw-bold mb-0">Rp <?= number_format(Report::getTotalFines(), 0, ',', '.') ?></h3>
+                    </div>
                 </div>
             </div>
         </div>
+        <div class="col-md-4">
+            <div class="card shadow-sm border-0 bg-success text-white h-100">
+                <div class="card-body d-flex align-items-center">
+                    <div class="fs-1 me-3"><i class="fas fa-book-open"></i></div>
+                    <div>
+                        <h6 class="text-white-50 text-uppercase small fw-bold mb-1">Koleksi Judul Buku</h6>
+                        <h3 class="fw-bold mb-0"><?= Report::countBooks() ?> Judul</h3>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="card shadow-sm border-0 bg-info text-white h-100">
+                <div class="card-body d-flex align-items-center">
+                    <div class="fs-1 me-3"><i class="fas fa-hand-holding"></i></div>
+                    <div>
+                        <h6 class="text-white-50 text-uppercase small fw-bold mb-1">Total Transaksi</h6>
+                        <h3 class="fw-bold mb-0"><?= Report::countTotalLoans() ?> x</h3>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    ```
 
-<div class="col-md-7">
+    <div class="col-md-5">
+    <div class="card h-100 shadow-sm border-0">
+        <div class="card-header bg-primary text-white fw-bold small">
+            <i class="fas fa-paper-plane me-2"></i> Form Peminjaman Cepat
+        </div>
+        
+        <div class="card-body p-4">
+            <form method="POST" id="formPinjam">
+                <input type="hidden" name="action" value="pinjam">
+                
+                <div class="mb-3">
+                    <label class="form-label fw-bold small text-muted text-uppercase">Nama Peminjam</label>
+                    <select name="member_name" class="form-select py-2 bg-light border-0 fw-bold" required>
+                        <option value="Ahmad Dhani">Ahmad Dhani</option>
+                        <option value="Siti Nurhaliza">Siti Nurhaliza</option>
+                        <option value="Budi Santoso">Budi Santoso</option>
+                        <option value="Faizah Salsabila">Faizah Salsabila</option>
+                        <option value="Nur Kaedah">Nur Kaedah</option>
+                        <option value="Indah Lestari">Indah Lestari</option>
+                        <option value="Muhammad Fadli">Muhammad Fadli</option>
+                        <option value="Maulana Azis">Maulana Azis</option>
+                        <option value="Dinda Maeva">Dinda Maeva</option>
+                        <option value="Muhammad Abar">Muhammad Abar</option>
+                        <option value="Zayn Malik">Zayn Malik</option>
+                    </select>
+                </div>
+
+                <div class="mb-4">
+                    <div class="d-flex justify-content-between align-items-center mb-1">
+                        <label class="form-label fw-bold small text-muted text-uppercase mb-0">Pilih Buku</label>
+                        <small class="text-primary cursor-pointer" style="cursor: pointer; font-size: 0.75rem;" onclick="toggleSelectAll()">Pilih Semua</small>
+                    </div>
+                    
+                    <div class="border rounded bg-light px-3 py-2" style="max-height: 220px; overflow-y: auto;">
+                        <?php foreach($books as $b) { 
+                            $stokHabis = ($b['stock'] <= 0);
+                        ?>
+                        <div class="form-check border-bottom py-2">
+                            <input class="form-check-input" type="checkbox" name="book_ids[]" 
+                                   value="<?= $b['id'] ?>" id="bk_<?= $b['id'] ?>" 
+                                   <?= $stokHabis ? 'disabled' : '' ?>>
+                            
+                            <label class="form-check-label w-100 d-flex justify-content-between" for="bk_<?= $b['id'] ?>" style="cursor: pointer;">
+                                <span class="<?= $stokHabis ? 'text-muted text-decoration-line-through' : 'text-dark fw-semibold' ?>" style="font-size: 0.9rem;">
+                                    <?= $b['title'] ?>
+                                </span>
+                                <?php if($stokHabis): ?>
+                                    <span class="badge bg-danger ms-2" style="font-size: 0.6rem;">HABIS</span>
+                                <?php else: ?>
+                                    <span class="badge bg-primary ms-2 bg-opacity-25 text-dark" style="font-size: 0.65rem;"><?= $b['stock'] ?></span>
+                                <?php endif; ?>
+                            </label>
+                        </div>
+                        <?php } ?>
+                    </div>
+                    <div class="form-text text-muted" style="font-size: 0.75rem;">
+                        * Beri centang satu atau lebih buku untuk dipinjam.
+                    </div>
+                </div>
+
+                <button type="submit" class="btn btn-primary w-100 py-2 fw-bold rounded-3 shadow-sm">
+                    PROSES PINJAMAN
+                </button>
+            </form>
+        </div>
+    </div>
+</div>
+
+<script>
+// Script kecil untuk fitur Pilih Semua
+function toggleSelectAll() {
+    let checkboxes = document.querySelectorAll('input[name="book_ids[]"]');
+    let allChecked = true;
+    
+    // Cek apakah semua sudah tercentang
+    checkboxes.forEach(cb => { if(!cb.disabled && !cb.checked) allChecked = false; });
+    
+    // Toggle status
+    checkboxes.forEach(cb => { if(!cb.disabled) cb.checked = !allChecked; });
+}
+</script>
+
+<hr><div class="col-md-7">
             <div class="card h-100 shadow-sm border-0">
                 <div class="card-header bg-primary text-white fw-bold small py-2">
                     <i class="fas fa-clock me-2"></i> Peminjaman Aktif

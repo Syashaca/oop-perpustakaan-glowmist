@@ -87,6 +87,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
                 <?= $error ?>
             </div>
         <?php endif; ?>
+        
 
         <form method="POST">
             <div class="mb-3">
